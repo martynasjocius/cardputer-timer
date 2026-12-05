@@ -3,6 +3,8 @@
 A simple countdown timer and stopwatch for the
 [M5Stack Cardputer](https://docs.m5stack.com/en/core/Cardputer).
 
+![Cardputer Timer in stopwatch mode on a Cardputer-ADV](docs/cardputer-timer.jpg)
+
 - Countdown and stopwatch modes
 - Optional soft chime every minute
 - Adjustable volume and brightness
