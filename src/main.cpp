@@ -159,16 +159,34 @@ static void showBar(const char* label, int level, int count) {
 static bool barVisible() { return (int32_t)(barShownUntil - millis()) > 0; }
 
 // ---- Battery ---------------------------------------------------------------
-// Polled every few seconds: the level changes slowly and the ADC reading is
-// noisy. There is no charging indicator because the Cardputer cannot reliably
-// report whether it is charging.
+// The Cardputer has no battery-management chip: the level is estimated from
+// the battery voltage alone, polled every few seconds because it changes
+// slowly and the ADC reading is noisy. While charging, the charger holds the
+// battery at ~4.2 V, so the estimate reads 100% regardless of the real charge.
+//
+// Charging itself cannot be detected, but a connection to a computer can:
+// the ESP32-S3's USB interface sees the host's USB traffic. While connected,
+// the indicator shows "USB" instead of the misleading 100%. (Wall chargers and
+// power banks send no USB traffic, so they still show the voltage estimate.)
 static int batteryLevel = -1;  // percent, -1 = unknown
 static uint32_t lastBatteryPollMs = 0;
+static uint32_t lastUsbSeenMs = 0;
+static bool usbSeen = false;
 
 static void pollBattery() {
+    if (HWCDC::isPlugged()) {
+        usbSeen = true;
+        lastUsbSeenMs = millis();
+    }
     if (lastBatteryPollMs != 0 && millis() - lastBatteryPollMs < 5000) return;
     lastBatteryPollMs = millis();
     batteryLevel = M5.Power.getBatteryLevel();
+}
+
+// The connection check can briefly drop out on a healthy link, so treat USB as
+// connected until it has been absent for a couple of seconds.
+static bool usbConnected() {
+    return usbSeen && millis() - lastUsbSeenMs < 2000;
 }
 
 // ---- Timer logic -----------------------------------------------------------
@@ -284,21 +302,33 @@ static void drawHints(int w, int h) {
     }
 }
 
-// Battery icon with percentage in the top-right corner.
+// Battery icon in the top-right corner: a lightning bolt and "USB" while
+// connected to a computer, otherwise the fill level and percentage.
 static void drawBattery(int w) {
-    if (batteryLevel < 0) return;
-    int pct = batteryLevel > 100 ? 100 : batteryLevel;
-    uint16_t c = pct <= 15 ? TFT_RED : (pct <= 35 ? TFT_ORANGE : TFT_DARKGREY);
-
     const int bw = 20, bh = 10, y = 5;
     int x = w - bw - 8;
+    bool usb = usbConnected();
+    if (!usb && batteryLevel < 0) return;
+
+    int pct = batteryLevel < 0 ? 0 : (batteryLevel > 100 ? 100 : batteryLevel);
+    uint16_t c = usb ? TFT_DARKGREY
+                     : (pct <= 15 ? TFT_RED : (pct <= 35 ? TFT_ORANGE : TFT_DARKGREY));
+
     canvas.drawRect(x, y, bw, bh, c);
     canvas.fillRect(x + bw, y + 3, 2, bh - 6, c);  // terminal nub
-    int fill = (bw - 4) * pct / 100;
-    if (fill > 0) canvas.fillRect(x + 2, y + 2, fill, bh - 4, c);
 
     char txt[6];
-    snprintf(txt, sizeof(txt), "%d%%", pct);
+    if (usb) {
+        // Lightning bolt: two triangles meeting in the middle of the icon.
+        int cx = x + bw / 2;
+        canvas.fillTriangle(cx + 2, y + 1, cx - 3, y + 5, cx + 1, y + 5, kYellow);
+        canvas.fillTriangle(cx - 1, y + 4, cx + 3, y + 4, cx - 2, y + bh - 2, kYellow);
+        snprintf(txt, sizeof(txt), "USB");
+    } else {
+        int fill = (bw - 4) * pct / 100;
+        if (fill > 0) canvas.fillRect(x + 2, y + 2, fill, bh - 4, c);
+        snprintf(txt, sizeof(txt), "%d%%", pct);
+    }
     useSmallFont(c, middle_right);
     canvas.drawString(txt, x - 4, y + bh / 2);
 }

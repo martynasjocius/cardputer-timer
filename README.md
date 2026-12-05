@@ -8,7 +8,7 @@ PlatformIO and the Arduino framework.
 - **Stopwatch**: counts up, with pause and reset
 - **Minute chime** (optional): a short tone each full minute of running time
 - Adjustable volume and screen brightness
-- Battery indicator
+- Battery indicator (shows **USB** while connected to a computer; see below)
 - Settings persist across reboots
 
 Developed and tested on the Cardputer-ADV. The original Cardputer uses the
@@ -39,6 +39,18 @@ The arrow keys work without holding Fn.
 - In countdown mode, a small **total** readout at the top shows the time since
   the timer was started. It keeps running through pauses and after the
   countdown ends, and resets on the next start.
+
+## Battery indicator
+
+The Cardputer has no battery-management chip, so the charge level is estimated
+from the battery voltage. While charging, the charger holds the battery at its
+charging voltage, which would always read as 100%. The real charge level
+cannot be measured while charging, and charging itself cannot be detected.
+
+What can be detected is a connection to a computer: while connected, the
+indicator shows a lightning bolt and **USB** instead of a percentage. Wall
+chargers and power banks can't be detected this way, so with those the
+indicator shows the voltage estimate (usually 100%).
 
 ## Building and flashing
 
