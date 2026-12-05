@@ -1,0 +1,8 @@
+# PlatformIO build output and downloaded libraries
+.pio/
+
+# Editor / IDE
+.vscode/
+.idea/
+*.swp
+.DS_Store
