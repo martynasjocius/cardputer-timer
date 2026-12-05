@@ -44,11 +44,12 @@ static bool typing = false;                    // a digit was typed since the la
 // stopwatch's display value and drives the minute chime in both modes.
 static uint32_t runMs = 0;
 
-// Countdown's small "total" readout: wall-clock time since the timer was last
-// started from the stopped state. It keeps running through pauses, the finish
-// and resets; only the next fresh start resets it.
+// Countdown's small "total" readout: time since the timer was last started
+// from the stopped state. It freezes while paused, but keeps running after the
+// countdown finishes and after a reset; only the next fresh start resets it.
 static bool elapsedActive = false;
-static uint32_t elapsedStartMs = 0;
+static uint32_t elapsedStartMs = 0;  // shifted forward by the length of each pause
+static uint32_t pausedAtMs = 0;
 
 static bool minuteChime = false;
 static uint32_t lastChimeMinute = 0;
@@ -190,7 +191,17 @@ static bool usbConnected() {
 }
 
 // ---- Timer logic -----------------------------------------------------------
+// Leaving the paused state: let the total readout continue from where it froze.
+static void unfreezeTotal() {
+    if (state == State::Paused) elapsedStartMs += millis() - pausedAtMs;
+}
+
+static uint32_t totalElapsedMs() {
+    return (state == State::Paused ? pausedAtMs : millis()) - elapsedStartMs;
+}
+
 static void resetTimer() {
+    unfreezeTotal();
     state = State::Stopped;
     remainingMs = (uint32_t)setMinutes * 60000UL;
     runMs = 0;
@@ -201,6 +212,7 @@ static void resetTimer() {
 static void startOrPause() {
     if (state == State::Running) {
         state = State::Paused;
+        pausedAtMs = millis();
         return;
     }
     if (mode == Mode::Countdown && remainingMs == 0) return;
@@ -210,6 +222,7 @@ static void startOrPause() {
         elapsedActive = true;
         elapsedStartMs = millis();
     }
+    unfreezeTotal();
     state = State::Running;
     lastTickMs = millis();
     typing = false;
@@ -352,7 +365,7 @@ static void drawTopBar(int w) {
 
     if (mode == Mode::Countdown && elapsedActive) {
         char t[16], total[24];
-        formatTime(t, sizeof(t), (millis() - elapsedStartMs) / 1000);
+        formatTime(t, sizeof(t), totalElapsedMs() / 1000);
         snprintf(total, sizeof(total), "total %s", t);
         useSmallFont(TFT_DARKGREY, top_center);
         canvas.drawString(total, w / 2, 6);
